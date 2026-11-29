@@ -32,8 +32,7 @@ router.get('/migration/clubs', crawlAuthMiddleware, clubController.getAllClubsFo
 //등록
 router.get('/clubs/:clubId', optionalAuthMiddleware, clubController.getClubDetail);
 router.post('/register', authMiddleware, clubController.registerClub);
-router.get('/crawl/clubs', crawlAuthMiddleware, clubController.getAllClubsForScheduleCrawl);
-
+router.get('/crawl/clubs', crawlAuthMiddleware, clubController.getAllClubsForMigration);
 router.post('/crawl/schedules', crawlAuthMiddleware, clubController.migrateClubSchedules);
 
 module.exports = router;
