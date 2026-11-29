@@ -50,8 +50,6 @@ const sendVerificationCodeService = async (email, schoolId) => {
     isVerified: false,
   };
 
-  console.log(`[회원가입 이메일 인증번호] ${email}: ${code}`);
-
   await sendVerificationEmail(email, code);
 
   return {
@@ -191,8 +189,6 @@ const sendPasswordCodeService = async (email) => {
     isVerified: false,
     type: 'PASSWORD_RESET',
   };
-
-  console.log(`[비밀번호 재설정 인증번호] ${email}: ${code}`);
 
   await sendVerificationEmail(email, code);
 
