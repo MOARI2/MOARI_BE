@@ -1,9 +1,13 @@
+require('dotenv').config();
+const CRAWL_API_KEY = process.env.CRAWL_API_KEY;
+
 const axios = require('axios');
 const cheerio = require('cheerio');
 
 const API_BASE_URL = 'http://34.64.200.191:3000/api';
 
-const CLUB_LIST_API = `${API_BASE_URL}/clubs/migration/clubs`;
+const CLUB_LIST_API = `${API_BASE_URL}/migration/clubs`;
+
 const SCHEDULE_SAVE_API = `${API_BASE_URL}/crawl/schedules`;
 
 const CAMPUSPICK_BASE_URL = 'https://www.campuspick.com';
@@ -220,7 +224,8 @@ async function saveSchedules(clubId, schedules) {
     },
     {
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'x-api-key': CRAWL_API_KEY,
       }
     }
   );
@@ -240,7 +245,9 @@ async function migrateClubSchedules() {
    * 1. 배포 DB의 기존 동아리 조회
    */
 
-  const clubResponse = await axios.get(CLUB_LIST_API);
+  const clubResponse = await axios.get(CLUB_LIST_API, {
+    headers: { 'x-api-key': CRAWL_API_KEY },
+  });
 
   console.log('API 응답:', JSON.stringify(clubResponse.data, null, 2));
 
