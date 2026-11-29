@@ -24,6 +24,14 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+//health check
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    message: 'MOARI Backend is running'
+  });
+});
+
 
 
 app.use(
