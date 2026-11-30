@@ -46,7 +46,7 @@ node {
                     clusterName: 'moari-gke',
                     location: 'asia-northeast3',
                     manifestPattern: 'k8s/backend.yaml',
-                    credentialsId: 'moari-gke-lab',
+                    credentialsId: '28f43764-032f-4eb5-817b-6460e5832e3b',
                     verifyDeployments: true
                 ])
             }
