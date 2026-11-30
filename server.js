@@ -20,7 +20,8 @@ const PORT = process.env.PORT || 3000;
     });
 
   } catch (err) {
-    console.log('DB 연결 실패', err);
+    console.log('DB 연결 실패');
+    console.log(err);
     process.exit(1);
   }
 })();
