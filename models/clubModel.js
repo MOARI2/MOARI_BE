@@ -5,7 +5,19 @@ const db = require('../database/db');
 exports.findClubById = async (clubId) => {
   const [rows] = await db.query(
     `
-    SELECT clubId, clubName, schoolId, categoryId, briefDescription, description, activity, profileImageUrl
+    SELECT 
+      clubId,
+      clubName,
+      schoolId,
+      categoryId,
+      briefDescription,
+      description,
+      activity,
+      recruitStartAt,
+      recruitEndAt,
+      profileImageUrl,
+      coverImageUrl,
+      lastModifiedBy
     FROM clubs
     WHERE clubId = ?
     `,
@@ -13,6 +25,54 @@ exports.findClubById = async (clubId) => {
   );
   return rows[0];
 }; 
+
+// 궁합 분석용: 여러 동아리를 한 번에 조회 (카테고리명 + 평균평점 포함)
+exports.findClubsByIds = async (clubIds) => {
+  if (!Array.isArray(clubIds) || clubIds.length === 0) return [];
+
+  const placeholders = clubIds.map(() => '?').join(', ');
+
+  const [rows] = await db.query(
+    `
+    SELECT 
+      c.clubId,
+      c.clubName,
+      c.categoryId,
+      cat.categoryName,
+      c.briefDescription,
+      c.description,
+      c.activity,
+      ROUND(AVG(r.rating), 1) AS avgRating
+    FROM clubs c
+    LEFT JOIN categories cat ON c.categoryId = cat.categoryId
+    LEFT JOIN reviews r ON c.clubId = r.clubId
+    WHERE c.clubId IN (${placeholders})
+    GROUP BY 
+      c.clubId, c.clubName, c.categoryId, cat.categoryName,
+      c.briefDescription, c.description, c.activity
+    `,
+    clubIds
+  );
+
+  if (rows.length === 0) return rows;
+
+  // 정기 활동 시간(schedules)을 동아리별로 붙여서 반환
+  const schedulePlaceholders = rows.map(() => '?').join(', ');
+  const [scheduleRows] = await db.query(
+    `
+    SELECT scheduleId, clubId, dayOfWeek, startTime, endTime
+    FROM clubSchedules
+    WHERE clubId IN (${schedulePlaceholders})
+    ORDER BY scheduleId ASC
+    `,
+    rows.map((r) => r.clubId)
+  );
+
+  return rows.map((club) => ({
+    ...club,
+    schedules: scheduleRows.filter((s) => s.clubId === club.clubId),
+  }));
+};
 
 exports.findClubByNameAndSchool = async (clubName, schoolId) => {
   const [rows] = await db.query(
@@ -28,7 +88,9 @@ exports.findClubByNameAndSchool = async (clubName, schoolId) => {
   return rows[0];
 };
 
+
 // 동아리 목록 조회 (검색/필터/정렬)
+// ✅ 이렇게 수정
 exports.getClubs = async ({
   keyword,
   categoryId,
@@ -40,7 +102,7 @@ exports.getClubs = async ({
   userId,
   userSchoolId
 }) => {
-  // WHERE 조건과 파라미터는 COUNT/목록 쿼리가 공유
+  // ✅ WHERE 조건과 파라미터는 COUNT/목록 쿼리가 공유
   let whereClause = ` WHERE 1=1`;
   const params = [];
 
@@ -71,7 +133,7 @@ exports.getClubs = async ({
     whereClause += ` AND c.schoolId IS NULL`;
   }
 
-  // 전체 개수 조회 (페이지네이션과 무관하게 필터 조건만 적용)
+  // ✅ 전체 개수 조회 (페이지네이션과 무관하게 필터 조건만 적용)
   const countQuery = `
     SELECT COUNT(DISTINCT c.clubId) AS totalCount
     FROM clubs c
@@ -116,9 +178,6 @@ exports.getClubs = async ({
     }
     LEFT JOIN reviews r ON c.clubId = r.clubId
     ${whereClause}
-
-    
-
     GROUP BY
       c.clubId,
       c.clubName,
@@ -131,7 +190,6 @@ exports.getClubs = async ({
       c.coverImageUrl,
       c.updatedAt,
       c.schoolId
-
   `;
 
   const staleDateThreshold = `DATE_SUB(NOW(), INTERVAL 1 YEAR)`;
@@ -154,8 +212,59 @@ exports.getClubs = async ({
 
   const [rows] = await db.query(listQuery, listParams);
 
-  // totalCount와 clubs를 함께 반환 (서비스에서 totalPages 계산에 사용)
+  // ✅ totalCount와 clubs를 함께 반환 (서비스에서 totalPages 계산에 사용)
   return { clubs: rows, totalCount };
+};
+
+// 비교할 동아리 여러 개 조회
+exports.findClubsByIds = async (clubIds) => {
+  if (!clubIds || clubIds.length === 0) return [];
+
+  const placeholders = clubIds.map(() => '?').join(', ');
+
+  const [rows] = await db.query(
+    `
+    SELECT
+      c.clubId,
+      c.clubName,
+      c.briefDescription,
+      c.description,
+      c.activity,
+      c.categoryId,
+      cat.categoryName,
+      c.recruitStartAt,
+      c.recruitEndAt,
+      c.profileImageUrl,
+      c.coverImageUrl,
+      c.updatedAt,
+      COUNT(DISTINCT f.userId) AS favoriteCount,
+      ROUND(AVG(r.rating), 1) AS avgRating
+    FROM clubs c
+    LEFT JOIN categories cat
+      ON c.categoryId = cat.categoryId
+    LEFT JOIN favorites f
+      ON c.clubId = f.clubId
+    LEFT JOIN reviews r
+      ON c.clubId = r.clubId
+    WHERE c.clubId IN (${placeholders})
+    GROUP BY
+      c.clubId,
+      c.clubName,
+      c.briefDescription,
+      c.description,
+      c.activity,
+      c.categoryId,
+      cat.categoryName,
+      c.recruitStartAt,
+      c.recruitEndAt,
+      c.profileImageUrl,
+      c.coverImageUrl,
+      c.updatedAt
+    `,
+    clubIds
+  );
+
+  return rows;
 };
 
 // 수정 로그 조회
@@ -244,6 +353,69 @@ exports.insertClubLinks = async (clubId, links) => {
   return savedLinks;
 };
 
+// 동아리 정기 활동 시간 저장
+exports.insertClubSchedules = async (clubId, schedules) => {
+  if (!schedules || schedules.length === 0) return [];
+
+  const savedSchedules = [];
+
+  for (const schedule of schedules) {
+    await db.query(
+      `
+      INSERT INTO clubSchedules (
+        clubId,
+        dayOfWeek,
+        startTime,
+        endTime
+      )
+      VALUES (?, ?, ?, ?)
+      `,
+      [
+        clubId,
+        schedule.dayOfWeek,
+        schedule.startTime,
+        schedule.endTime
+      ]
+    );
+
+    savedSchedules.push(schedule);
+  }
+
+  return savedSchedules;
+};
+
+// 동아리 정기 활동 시간 삭제
+exports.deleteClubSchedulesByClubId = async (clubId) => {
+  const [result] = await db.query(
+    `
+    DELETE FROM clubSchedules
+    WHERE clubId = ?
+    `,
+    [clubId]
+  );
+
+  return result.affectedRows;
+};
+
+// 동아리 정기 활동 시간 조회
+exports.findClubSchedulesByClubId = async (clubId) => {
+  const [rows] = await db.query(
+    `
+    SELECT
+      scheduleId,
+      dayOfWeek,
+      startTime,
+      endTime
+    FROM clubSchedules
+    WHERE clubId = ?
+    ORDER BY scheduleId ASC
+    `,
+    [clubId]
+  );
+
+  return rows;
+};
+
 // [추가 스펙] 수정 시 기존 동적 URL을 깨끗하게 비워주기 위한 삭제 메서드
 exports.deleteClubLinksByClubId = async (clubId) => {
   const [result] = await db.query(
@@ -260,7 +432,7 @@ exports.deleteClubLinksByClubId = async (clubId) => {
 exports.getClubDetailById = async (clubId, { userId } = {}) => {
   const [rows] = await db.query(
     `
-    SELECT 
+    SELECT
       c.clubId,
       c.clubName,
       c.briefDescription,
@@ -274,11 +446,15 @@ exports.getClubDetailById = async (clubId, { userId } = {}) => {
       c.recruitStartAt,
       c.recruitEndAt,
       c.updatedAt,
+
       TIMESTAMPDIFF(YEAR, c.updatedAt, NOW()) AS yearsSinceUpdate,
+
       CASE
-        WHEN c.updatedAt < DATE_SUB(NOW(), INTERVAL 1 YEAR) THEN 1
+        WHEN c.updatedAt < DATE_SUB(NOW(), INTERVAL 1 YEAR)
+        THEN 1
         ELSE 0
       END AS displayWarning,
+
       CASE
         WHEN c.updatedAt < DATE_SUB(NOW(), INTERVAL 1 YEAR)
         THEN CONCAT(
@@ -287,28 +463,70 @@ exports.getClubDetailById = async (clubId, { userId } = {}) => {
         )
         ELSE NULL
       END AS warningMessage,
+
       COUNT(DISTINCT f.userId) AS favoriteCount,
+
       ${
         userId
-          ? `MAX(CASE WHEN uf.userId IS NULL THEN 0 ELSE 1 END)`
+          ? `MAX(
+              CASE
+                WHEN uf.userId IS NULL THEN 0
+                ELSE 1
+              END
+            )`
           : `0`
       } AS isFavorite
+
     FROM clubs c
-    LEFT JOIN categories cat ON c.categoryId = cat.categoryId
-    LEFT JOIN schools s ON c.schoolId = s.schoolId
-    LEFT JOIN favorites f ON c.clubId = f.clubId
+
+    LEFT JOIN categories cat
+      ON c.categoryId = cat.categoryId
+
+    LEFT JOIN schools s
+      ON c.schoolId = s.schoolId
+
+    LEFT JOIN favorites f
+      ON c.clubId = f.clubId
+
     ${
       userId
-        ? `LEFT JOIN favorites uf ON c.clubId = uf.clubId AND uf.userId = ?`
-        : ``
+        ? `
+          LEFT JOIN favorites uf
+            ON c.clubId = uf.clubId
+            AND uf.userId = ?
+        `
+        : ''
     }
+
     WHERE c.clubId = ?
-    GROUP BY c.clubId, c.clubName, c.briefDescription, c.description, c.activity,
-         c.profileImageUrl, c.coverImageUrl, c.schoolId, s.schoolName, cat.categoryName,
-         c.recruitStartAt, c.recruitEndAt, c.updatedAt`,
+
+    GROUP BY
+      c.clubId,
+      c.clubName,
+      c.briefDescription,
+      c.description,
+      c.activity,
+      c.profileImageUrl,
+      c.coverImageUrl,
+      c.schoolId,
+      s.schoolName,
+      cat.categoryName,
+      c.recruitStartAt,
+      c.recruitEndAt,
+      c.updatedAt
+    `,
     userId ? [userId, clubId] : [clubId]
   );
-  return rows[0];
+
+  if (!rows[0]) {
+    return null;
+  }
+
+  return {
+    ...rows[0],
+    favoriteCount: Number(rows[0].favoriteCount || 0),
+    isFavorite: Boolean(Number(rows[0].isFavorite)),
+  };
 };
 
 // 특정 동아리에 연결된 링크들 조회
@@ -403,7 +621,6 @@ exports.createNewClub = async (clubData) => {
   return result.insertId;
 };
 
-
 exports.insertClubHistory = async ({
   clubId,
   userId,
@@ -433,4 +650,47 @@ exports.insertClubHistory = async ({
 
   return result.insertId;
 };
+// 크롤링한 정기활동시간 일괄 저장
+exports.insertClubSchedulesBulk = async (clubId, schedules) => {
+  if (!clubId || !Array.isArray(schedules) || schedules.length === 0) {
+    return 0;
+  }
 
+  let insertedCount = 0;
+
+  for (const schedule of schedules) {
+    await db.query(
+      `
+      INSERT INTO clubSchedules (
+        clubId,
+        dayOfWeek,
+        startTime,
+        endTime
+      )
+      VALUES (?, ?, ?, ?)
+      `,
+      [
+        clubId,
+        schedule.dayOfWeek,
+        schedule.startTime,
+        schedule.endTime
+      ]
+    );
+
+    insertedCount++;
+  }
+
+  return insertedCount;
+};
+exports.getAllClubsForMigration = async () => {
+  const [rows] = await db.query(`
+    SELECT
+      clubId,
+      clubName,
+      schoolId
+    FROM clubs
+    ORDER BY clubId ASC
+  `);
+
+  return rows;
+};

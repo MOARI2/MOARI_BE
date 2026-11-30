@@ -10,7 +10,7 @@ exports.getClubs = async ({ keyword, categoryId, isRecruiting, schoolType, sort,
     throw error;
   }
 
-  // 페이지네이션 값 정규화 (기본값: page=1, pageSize=10)
+  // ✅ 페이지네이션 값 정규화 (기본값: page=1, pageSize=10)
   const parsedPage = Math.max(1, parseInt(page) || 1);
   const parsedPageSize = Math.min(50, Math.max(1, parseInt(pageSize) || 10)); //최대50개제한
 
@@ -26,7 +26,7 @@ exports.getClubs = async ({ keyword, categoryId, isRecruiting, schoolType, sort,
     userSchoolId
   });
 
-  // 페이지네이션 메타 계산
+  // ✅ 페이지네이션 메타 계산
   const totalPages = Math.ceil(totalCount / parsedPageSize);
 
   return {
@@ -216,6 +216,8 @@ exports.getClubDetail = async (clubId, { userId, userSchoolId } = {}) => {
 
   const links = await clubModel.findClubLinksByClubId(clubId);
 
+  const schedules = await clubModel.findClubSchedulesByClubId(clubId);
+
   let recruitingStatus = '마감';
   const now = new Date();
   if (clubDetail.recruitStartAt && clubDetail.recruitEndAt) {
@@ -229,6 +231,7 @@ exports.getClubDetail = async (clubId, { userId, userSchoolId } = {}) => {
   return {
     clubId: clubDetail.clubId,
     clubName: clubDetail.clubName,
+    favoriteCount: Number(clubDetail.favoriteCount ?? 0),
     briefDescription: clubDetail.briefDescription || '',
     description: clubDetail.description || '',
     activity: clubDetail.activity || '',
@@ -251,6 +254,7 @@ exports.getClubDetail = async (clubId, { userId, userSchoolId } = {}) => {
     },
 
     links,
+    schedules,
   };
 };
 
@@ -300,7 +304,8 @@ exports.registerClub = async (clubData) => {
 
   let recruitStartAt = null;
   let recruitEndAt = null;
-  if (clubData.isRecruiting === '모집중' && clubData.recruitPeriod) {
+
+  if (clubData.recruitPeriod) {
     recruitStartAt = clubData.recruitPeriod.start || null;
     recruitEndAt = clubData.recruitPeriod.end || null;
   }
@@ -330,6 +335,10 @@ exports.registerClub = async (clubData) => {
     if (formattedLinks.length > 0) {
       await clubModel.insertClubLinks(newClubId, formattedLinks);
     }
+  }
+
+  if (clubData.schedules && Array.isArray(clubData.schedules) && clubData.schedules.length > 0) {
+    await clubModel.insertClubSchedules(newClubId, clubData.schedules);
   }
 
   return { 
@@ -368,6 +377,7 @@ exports.updateClub = async (clubId, updateData) => {
   }
 
   const beforeLinks = await clubModel.findClubLinksByClubId(clubId);
+  const beforeSchedules = await clubModel.findClubSchedulesByClubId(clubId);
 
   let recruitStartAt = null;
   let recruitEndAt = null;
@@ -389,10 +399,6 @@ exports.updateClub = async (clubId, updateData) => {
     categoryId: updateData.categoryId ? Number(updateData.categoryId) : club.categoryId,
     lastModifiedBy: updateData.lastModifiedBy
   };
-
-
-  await clubModel.updateClubInfo(clubId, safeUpdateData);
-  await clubModel.deleteClubLinksByClubId(clubId); 
 
   const historyTargets = [
     'briefDescription',
@@ -431,6 +437,37 @@ exports.updateClub = async (clubId, updateData) => {
       .filter((link) => link.type && link.url)
       .sort((a, b) => `${a.type}${a.url}`.localeCompare(`${b.type}${b.url}`));
 
+  const normalizeSchedulesForHistory = (schedules = []) =>
+    schedules
+      .map((schedule) => ({
+        dayOfWeek: schedule.dayOfWeek || '',
+        startTime: schedule.startTime || '',
+        endTime: schedule.endTime || '',
+      }))
+      .sort((a, b) =>
+        `${a.dayOfWeek}${a.startTime}${a.endTime}`.localeCompare(
+          `${b.dayOfWeek}${b.startTime}${b.endTime}`
+        )
+      );
+
+  const oldSchedulesValue = JSON.stringify(
+    normalizeSchedulesForHistory(beforeSchedules)
+  );
+
+  const newSchedulesValue = JSON.stringify(
+    normalizeSchedulesForHistory(updateData.schedules || [])
+  );
+
+  if (oldSchedulesValue !== newSchedulesValue) {
+    changedHistories.push({
+      clubId,
+      userId: updateData.lastModifiedBy,
+      modifiedField: 'schedules',
+      oldValue: oldSchedulesValue,
+      newValue: newSchedulesValue,
+    });
+  }
+
   const oldLinksValue = JSON.stringify(normalizeLinksForHistory(beforeLinks));
   const newLinksValue = JSON.stringify(normalizeLinksForHistory(updateData.links || []));
 
@@ -444,6 +481,7 @@ exports.updateClub = async (clubId, updateData) => {
     });
   }
 
+  
   if (changedHistories.length === 0) {
     const error = new Error('수정사항이 없습니다.');
     error.status = 400;
@@ -454,17 +492,57 @@ exports.updateClub = async (clubId, updateData) => {
   await clubModel.updateClubInfo(clubId, safeUpdateData);
   await clubModel.deleteClubLinksByClubId(clubId);
 
-
-  if (updateData.links && Array.isArray(updateData.links) && updateData.links.length > 0) {
+  if (
+    updateData.links &&
+    Array.isArray(updateData.links) &&
+    updateData.links.length > 0
+  ) {
     const formattedLinks = updateData.links
       .map(link => ({
-        linkType: link.linkType || link.type || link.title || link.linkTitle,
-        linkUrl: link.linkUrl || link.url
+        linkType:
+          link.linkType ||
+          link.type ||
+          link.title ||
+          link.linkTitle,
+        linkUrl: link.linkUrl || link.url,
       }))
-      .filter(link => link.linkType && link.linkUrl && link.linkUrl.trim() !== '');
+      .filter(
+        link =>
+          link.linkType &&
+          link.linkUrl &&
+          link.linkUrl.trim() !== ''
+      );
 
     if (formattedLinks.length > 0) {
-      await clubModel.insertClubLinks(clubId, formattedLinks);
+      await clubModel.insertClubLinks(
+        clubId,
+        formattedLinks
+      );
+    }
+  }
+
+  await clubModel.deleteClubSchedulesByClubId(clubId);
+
+  if (
+    updateData.schedules &&
+    Array.isArray(updateData.schedules) &&
+    updateData.schedules.length > 0
+  ) {
+    const validSchedules = updateData.schedules
+      .filter(
+        schedule =>
+          schedule.dayOfWeek &&
+          schedule.startTime &&
+          schedule.endTime
+      )
+      .map(schedule => ({
+        dayOfWeek: schedule.dayOfWeek,
+        startTime: schedule.startTime,
+        endTime: schedule.endTime,
+      }));
+
+    if (validSchedules.length > 0) {
+      await clubModel.insertClubSchedules(clubId, validSchedules);
     }
   }
 
@@ -476,4 +554,58 @@ exports.updateClub = async (clubId, updateData) => {
     message: '동아리 정보가 성공적으로 수정되었습니다.',
     clubId: Number(clubId)
   };
+};
+
+exports.migrateClubSchedules = async (clubSchedules) => {
+  if (!Array.isArray(clubSchedules)) {
+    const error = new Error('동아리 활동시간 데이터가 올바르지 않습니다.');
+    error.status = 400;
+    throw error;
+  }
+
+  const results = [];
+
+  for (const item of clubSchedules) {
+    if (!item.clubName || !Array.isArray(item.schedules)) continue;
+
+    const club = await clubModel.findClubByNameAndSchool(
+      item.clubName,
+      item.schoolId ?? null
+    );
+
+    if (!club) {
+      results.push({
+        clubName: item.clubName,
+        status: 'NOT_FOUND'
+      });
+      continue;
+    }
+
+    if (item.schedules.length === 0) {
+      results.push({
+        clubName: item.clubName,
+        clubId: club.clubId,
+        status: 'NO_SCHEDULE'
+      });
+      continue;
+    }
+
+    await clubModel.deleteClubSchedulesByClubId(club.clubId);
+    await clubModel.insertClubSchedulesBulk(
+      club.clubId,
+      item.schedules
+    );
+
+    results.push({
+      clubName: item.clubName,
+      clubId: club.clubId,
+      status: 'SUCCESS',
+      scheduleCount: item.schedules.length
+    });
+  }
+
+  return results;
+};
+exports.getAllClubsForMigration = async () => {
+  return await clubModel.getAllClubsForMigration();
 };

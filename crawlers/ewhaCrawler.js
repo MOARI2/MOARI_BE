@@ -1,4 +1,10 @@
-const API_URL = 'http://34.50.19.72:3000/api/crawl';
+/*const API_URL = 'http://34.50.19.72:3000/api/crawl';
+const API_URL = 'http://localhost:3000/api/crawl'; */
+const API_URL = 'http://34.64.200.191:3000/api/crawl';
+
+require('dotenv').config();
+const CRAWL_API_KEY = process.env.CRAWL_API_KEY;
+
 const axios = require('axios');
 const cheerio = require('cheerio');
 
@@ -161,15 +167,13 @@ async function crawlEwha() {
   const saveResponse = await axios.post(API_URL, allClubs, {
     headers: {
         'Content-Type': 'application/json',
+        'x-api-key': CRAWL_API_KEY,
     },
     });
 
     console.log('DB 저장 결과:');
     console.log(JSON.stringify(saveResponse.data, null, 2));
     process.exit(0);
-
-  console.log(result);
-  process.exit(0);
 }
 
 crawlEwha().catch((error) => {

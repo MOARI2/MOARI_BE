@@ -5,7 +5,7 @@ dotenv.config();
 const app = require('./app');
 const db = require('./database/db');
 
-const PORT = process.env.PORT;
+const PORT = process.env.PORT || 3000;
 
 (async () => {
   try {
@@ -22,6 +22,7 @@ const PORT = process.env.PORT;
   } catch (err) {
     console.log('DB 연결 실패');
     console.log(err);
+    process.exit(1);
   }
 })();
 

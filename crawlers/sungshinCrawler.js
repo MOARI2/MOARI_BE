@@ -1,4 +1,9 @@
-const API_URL = 'http://34.50.19.72:3000/api/crawl';
+/*const API_URL = 'http://34.50.19.72:3000/api/crawl';
+const API_URL = 'http://localhost:3000/api/crawl'; */
+const API_URL = 'http://34.64.200.191:3000/api/crawl';
+
+require('dotenv').config();
+const CRAWL_API_KEY = process.env.CRAWL_API_KEY;
 
 const axios = require('axios');
 const cheerio = require('cheerio');
@@ -75,7 +80,7 @@ async function crawlSungshin() {
             coverImageUrl: null,
             recruitStartAt: null,
             recruitEndAt: null,
-            lastModifiedBy: 'test01',
+            lastModifiedBy: 'mingang1022',
             links: []
           });
         });
@@ -87,6 +92,7 @@ async function crawlSungshin() {
     const saveResponse = await axios.post(API_URL, clubs, {
         headers: {
             'Content-Type': 'application/json',
+            'x-api-key': CRAWL_API_KEY,
         },
         });
 

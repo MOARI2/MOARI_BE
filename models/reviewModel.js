@@ -1,4 +1,4 @@
-//리뷰 등록
+//리뷰 등록(수정 26.08.11)
 const db = require('../database/db');
 
 exports.findByUserIdAndClubId = async (
@@ -23,29 +23,47 @@ exports.createReview = async ({
   userId,
   clubId,
   rating,
+  activityRating,
+  sociabilityRating,
   content
-}) => {
+}, connection = db ) => {// 트랜잭션 연결 객체를 받을 수 있도록 기본값 처리
 
-  const [result] = await db.query(
+  const [result] = await connection.query(
     `
     INSERT INTO reviews
     (
       userId,
       clubId,
       rating,
+      activityRating,
+      sociabilityRating,
       content
     )
-    VALUES (?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?)
     `,
     [
       userId,
       clubId,
       rating,
+      activityRating,
+      sociabilityRating,
       content
     ]
   );
 
   return result.insertId;
+};
+
+// 키워드 다중 매핑 저장 함수
+exports.createReviewKeywords = async (reviewId, keywordIds, connection = db) => {
+  if (!keywordIds || keywordIds.length === 0) return;
+  
+  const mappingValues = keywordIds.map(keywordId => [reviewId, keywordId]);
+  const query = `
+    INSERT INTO reviewKeywordMappings (reviewId, keywordId) 
+    VALUES ?
+  `;
+  await connection.query(query, [mappingValues]);
 };
 
 
@@ -84,18 +102,65 @@ exports.getReviewsByClubId = async (
   const [rows] = await db.query(
     `
     SELECT
-      reviewId,
-      userId,
-      rating,
-      content,
-      createdAt
-
-    FROM reviews
-    WHERE clubId = ?
-
-    ORDER BY createdAt DESC
+      r.reviewId,
+      r.userId,
+      r.rating,
+      r.activityRating,
+      r.sociabilityRating,
+      r.content,
+      r.createdAt,
+      CASE 
+        WHEN COUNT(rk.keywordId) = 0 THEN JSON_ARRAY()
+        ELSE JSON_ARRAYAGG(
+          JSON_OBJECT('keywordId', rk.keywordId, 'keywordName', rk.keywordName)
+        )
+      END AS keywords
+    FROM reviews r
+    LEFT JOIN reviewKeywordMappings rkm ON r.reviewId = rkm.reviewId
+    LEFT JOIN reviewKeywords rk ON rkm.keywordId = rk.keywordId
+    WHERE r.clubId = ?
+    GROUP BY r.reviewId
+    ORDER BY r.createdAt DESC
     `,
     [clubId]
+  );
+
+  return rows;
+};
+
+/**
+ * 여러 동아리의 리뷰를 한 번에 조회 (궁합 분석용)
+ */
+exports.getReviewsByClubIds = async (clubIds) => {
+  if (!Array.isArray(clubIds) || clubIds.length === 0) return [];
+
+  const placeholders = clubIds.map(() => '?').join(', ');
+
+  const [rows] = await db.query(
+    `
+    SELECT
+      r.reviewId,
+      r.clubId,
+      r.userId,
+      r.rating,
+      r.activityRating,
+      r.sociabilityRating,
+      r.content,
+      r.createdAt,
+      CASE 
+        WHEN COUNT(rk.keywordId) = 0 THEN JSON_ARRAY()
+        ELSE JSON_ARRAYAGG(
+          JSON_OBJECT('keywordId', rk.keywordId, 'keywordName', rk.keywordName)
+        )
+      END AS keywords
+    FROM reviews r
+    LEFT JOIN reviewKeywordMappings rkm ON r.reviewId = rkm.reviewId
+    LEFT JOIN reviewKeywords rk ON rkm.keywordId = rk.keywordId
+    WHERE r.clubId IN (${placeholders})
+    GROUP BY r.reviewId
+    ORDER BY r.clubId, r.createdAt DESC
+    `,
+    clubIds
   );
 
   return rows;
