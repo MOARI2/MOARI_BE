@@ -28,6 +28,9 @@ spec:
                 name: moari-backend-config
             - secretRef:
                 name: moari-backend-secret
+          volumeMounts:
+            - name: uploads-storage
+              mountPath: /app/uploads
           startupProbe:
             httpGet:
               path: /health
