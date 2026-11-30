@@ -33,10 +33,10 @@ app.get('/health', (req, res) => {
 });
 
 
-
+const uploadRoot = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 app.use(
   '/uploads',
-  express.static(path.join(__dirname, 'uploads'))
+  express.static(uploadRoot)
 );
 
 
