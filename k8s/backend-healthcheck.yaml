@@ -1,0 +1,13 @@
+# Optional GKE BackendConfig. Applying it requires adding the matching
+# cloud.google.com/backend-config annotation to the existing BE Service.
+# The BE Service is intentionally not modified in this FE preparation task.
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata:
+  name: moari-backend-health
+  namespace: default
+spec:
+  healthCheck:
+    requestPath: /health
+    port: 80
+    type: HTTP
