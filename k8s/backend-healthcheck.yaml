@@ -1,6 +1,7 @@
-# Optional GKE BackendConfig. Applying it requires adding the matching
-# cloud.google.com/backend-config annotation to the existing BE Service.
-# The BE Service is intentionally not modified in this FE preparation task.
+# Optional GKE BackendConfig. Keep this outside the required deployment path
+# until the selected GKE backend type and health-check behavior are verified.
+# For container-native NEG backends, check the Pod port (3000) used by the BE.
+# The existing BE Service is intentionally not modified here.
 apiVersion: cloud.google.com/v1
 kind: BackendConfig
 metadata:
@@ -9,5 +10,5 @@ metadata:
 spec:
   healthCheck:
     requestPath: /health
-    port: 80
+    port: 3000
     type: HTTP
