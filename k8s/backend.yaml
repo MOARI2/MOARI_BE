@@ -47,6 +47,10 @@ spec:
               path: /health
               port: http
             periodSeconds: 10
+      volumes:
+        - name: uploads-storage
+          persistentVolumeClaim:
+            claimName: moari-uploads-pvc
 ---
 apiVersion: v1
 kind: Service
