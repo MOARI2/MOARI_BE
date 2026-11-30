@@ -1,6 +1,6 @@
 /*const API_URL = 'http://34.50.19.72:3000/api/crawl';
 const API_URL = 'http://localhost:3000/api/crawl'; */
-const API_URL = 'http://34.64.200.191:3000/api/crawl';
+const API_URL = process.env.CRAWLER_API_URL || 'http://localhost:3000/api/crawl';
 
 require('dotenv').config();
 const CRAWL_API_KEY = process.env.CRAWL_API_KEY;
