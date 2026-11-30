@@ -4,6 +4,8 @@ metadata:
   name: moari-backend
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: moari-backend
