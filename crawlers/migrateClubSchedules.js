@@ -260,7 +260,6 @@ async function migrateClubSchedules() {
 
     console.log(`기존 동아리 ${clubs.length}개 조회 완료`);
 
-  console.log(`기존 동아리 ${clubs.length}개 조회 완료`);
 
   let successCount = 0;
   let noScheduleCount = 0;
