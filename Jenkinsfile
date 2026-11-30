@@ -33,6 +33,24 @@ node {
         } else {
             echo "Push 생략 (PR=${isPR}, branch=${env.BRANCH_NAME})"
         }
+
+        if (!isPR && env.BRANCH_NAME == 'main') {
+            stage('Deploy to GKE') {
+                // 이번 빌드 태그로 이미지 교체 (워크스페이스 파일만 바뀌고 커밋되지 않음)
+                sh "sed -i 's|eunsolee/moari-backend:.*|eunsolee/moari-backend:${tag}|' k8s/backend.yaml"
+
+                // k8s/ 폴더 전체 금지: 예시 Secret·ConfigMap이 실제 값을 덮어씀
+                step([
+                    $class: 'KubernetesEngineBuilder',
+                    projectId: 'moari-gke-lab',
+                    clusterName: 'moari-gke',
+                    location: 'asia-northeast3',
+                    manifestPattern: 'k8s/backend.yaml',
+                    credentialsId: '28f43764-032f-4eb5-817b-6460e5832e3b',
+                    verifyDeployments: true
+                ])
+            }
+        }
     } finally {
         sh "docker rmi ${imageName}:${tag} ${imageName}:latest ${imageName}:develop || true"
     }
