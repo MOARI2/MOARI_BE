@@ -1,7 +1,8 @@
 node {
     def imageName = 'eunsolee/moari-backend'
     def isPR = env.CHANGE_ID != null
-    def isReleaseBranch = env.BRANCH_NAME in ['develop', 'main']
+    def isReleaseBranch = (env.BRANCH_NAME == 'develop' || env.BRANCH_NAME == 'main')
+    def tag = "${env.BRANCH_NAME.replaceAll('[^A-Za-z0-9_.-]', '-')}-${env.BUILD_NUMBER}"
     def image
 
     try {
@@ -9,28 +10,30 @@ node {
             checkout scm
         }
 
-        stage('Build') {
-            image = docker.build("${imageName}:${env.BUILD_NUMBER}")
+        stage('Lint & Test') {
+            // 운영 이미지에는 devDependencies가 없어서 별도 Node 컨테이너에서 실행
+            docker.image('node:24-slim').inside('-e HOME=/tmp -e CI=true') {
+                sh 'npm ci'
+                sh 'npm run lint'
+                sh 'npm test'
+            }
         }
 
-        stage('Test') {
-            // 테스트 코드가 생기기 전까지는 node 실행만 확인합니다
-            image.inside {
-                sh 'node -v'
-            }
+        stage('Build') {
+            image = docker.build("${imageName}:${tag}")
         }
 
         if (!isPR && isReleaseBranch) {
             stage('Push') {
                 docker.withRegistry('https://index.docker.io/v1/', 'dockerhub') {
-                    image.push(env.BUILD_NUMBER)
-                    image.push('latest')
+                    image.push(tag)
+                    image.push(env.BRANCH_NAME == 'main' ? 'latest' : 'develop')
                 }
             }
         } else {
             echo "Push 생략 (PR=${isPR}, branch=${env.BRANCH_NAME})"
         }
     } finally {
-        sh "docker rmi ${imageName}:${env.BUILD_NUMBER} ${imageName}:latest || true"
+        sh "docker rmi ${imageName}:${tag} ${imageName}:latest ${imageName}:develop || true"
     }
 }

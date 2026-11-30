@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: moari-backend-config
+data:
+  DB_HOST: "REPLACE_WITH_MYSQL_PRIVATE_IP"
+  DB_NAME: "moari_db"
+  JWT_EXPIRES_IN: "1h"
+  GEMINI_MODEL: "REPLACE_WITH_GEMINI_MODEL"
