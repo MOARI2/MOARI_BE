@@ -1,3 +1,6 @@
+require('dotenv').config();
+const CRAWL_API_KEY = process.env.CRAWL_API_KEY;
+
 const axios = require('axios');
 const cheerio = require('cheerio');
 
@@ -261,7 +264,7 @@ async function crawlCampuspick() {
     for (const club of clubs) {
       try {
         await axios.post(API_URL, [club], {
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-api-key': CRAWL_API_KEY, },
         });
 
         console.log(`저장 성공: ${club.clubName}`);
