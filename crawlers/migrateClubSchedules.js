@@ -4,7 +4,9 @@ const CRAWL_API_KEY = process.env.CRAWL_API_KEY;
 const axios = require('axios');
 const cheerio = require('cheerio');
 
-const API_BASE_URL = 'http://34.64.200.191:3000/api';
+const CRAWLER_API_URL = process.env.CRAWLER_API_URL || 'http://localhost:3000/api/crawl';
+
+const API_BASE_URL = CRAWLER_API_URL.replace(/\/crawl\/?$/, '');
 
 const CLUB_LIST_API = `${API_BASE_URL}/migration/clubs`;
 
@@ -258,7 +260,6 @@ async function migrateClubSchedules() {
 
     console.log(`기존 동아리 ${clubs.length}개 조회 완료`);
 
-  console.log(`기존 동아리 ${clubs.length}개 조회 완료`);
 
   let successCount = 0;
   let noScheduleCount = 0;
