@@ -5,11 +5,20 @@ metadata:
   namespace: default
   annotations:
     kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: moari-static-ip
+    networking.gke.io/managed-certificates: moari-ssl-cert
 spec:
   rules:
     - http:
         paths:
           - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: moari-backend
+                port:
+                  number: 80
+          - path: /uploads
             pathType: Prefix
             backend:
               service:
