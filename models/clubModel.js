@@ -80,7 +80,7 @@ exports.findClubByNameAndSchool = async (clubName, schoolId) => {
     SELECT clubId, clubName, schoolId
     FROM clubs
     WHERE clubName = ?
-    AND schoolId = ?
+    AND schoolId <=> ?
     `,
     [clubName, schoolId]
   );
