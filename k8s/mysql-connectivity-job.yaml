@@ -1,0 +1,29 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: moari-mysql-connectivity
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 180
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: mysql-client
+          image: mysql:8.4
+          envFrom:
+            - configMapRef:
+                name: moari-backend-config
+            - secretRef:
+                name: moari-backend-secret
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              : "${DB_HOST:?}" "${DB_NAME:?}" "${DB_USER:?}" "${DB_PASSWORD:?}"
+              result=$(MYSQL_PWD="$DB_PASSWORD" mysql --protocol=TCP --connect-timeout=10 \
+                --host="$DB_HOST" --port=3306 --user="$DB_USER" --database="$DB_NAME" \
+                --batch --skip-column-names --execute='SELECT 1;')
+              test "$result" = 1
+              printf 'SELECT 1 => %s\n' "$result"

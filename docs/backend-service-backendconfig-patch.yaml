@@ -1,0 +1,5 @@
+# Apply only when the team approves attaching BackendConfig to the existing
+# moari-backend Service. This patch does not replace any Service fields.
+metadata:
+  annotations:
+    cloud.google.com/backend-config: '{"default":"moari-backend-health"}'

@@ -19,6 +19,8 @@ const { errorHandler } = require('./middlewares/errorHandler');
 
 const app = express();
 
+// GKE Ingress / Load Balancer 프록시 설정
+app.set('trust proxy', 1);
 
 
 app.use(cors());
@@ -33,10 +35,10 @@ app.get('/health', (req, res) => {
 });
 
 
-
+const uploadRoot = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 app.use(
   '/uploads',
-  express.static(path.join(__dirname, 'uploads'))
+  express.static(uploadRoot)
 );
 
 
