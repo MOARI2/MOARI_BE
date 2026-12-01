@@ -7,7 +7,9 @@ const authMiddleware = require('../middlewares/authMiddleware');
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '..', 'uploads', 'clubs');
+const uploadRoot = process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads');
+
+const uploadDir = path.join(uploadRoot, 'clubs');
 
 fs.mkdirSync(uploadDir, { recursive: true });
 
