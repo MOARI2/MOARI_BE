@@ -19,6 +19,8 @@ const { errorHandler } = require('./middlewares/errorHandler');
 
 const app = express();
 
+// GKE Ingress / Load Balancer 프록시 설정
+app.set('trust proxy', 1);
 
 
 app.use(cors());
